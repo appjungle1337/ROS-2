@@ -9,16 +9,31 @@ export function isPlainObject(value) {
 export function deepFreeze(value) {
   if (value === null || typeof value !== 'object' || Object.isFrozen(value)) return value;
   Object.freeze(value);
-  for (const key of Object.keys(value)) deepFreeze(value[key]);
+  const keys = Object.keys(value);
+  for (let i = 0; i < keys.length; i += 1) deepFreeze(value[keys[i]]);
   return value;
+}
+
+// Same result as value.map(clonePlain) for a dense plain array; anything else (holes, Array subclasses)
+// takes the map path, which preserves holes and species exactly as before.
+function cloneArray(value) {
+  if (Object.getPrototypeOf(value) !== Array.prototype) return value.map(clonePlain);
+  const n = value.length;
+  const out = [];
+  for (let i = 0; i < n; i += 1) {
+    if (!(i in value)) return value.map(clonePlain);
+    out.push(clonePlain(value[i]));
+  }
+  return out;
 }
 
 export function clonePlain(value) {
   if (value === null || typeof value !== 'object') return value;
-  if (Array.isArray(value)) return value.map(clonePlain);
+  if (Array.isArray(value)) return cloneArray(value);
   invariant(isPlainObject(value), 'Authoritative state must contain only plain JSON-like objects and arrays.');
   const out = {};
-  for (const [key, child] of Object.entries(value)) out[key] = clonePlain(child);
+  const keys = Object.keys(value);
+  for (let i = 0; i < keys.length; i += 1) out[keys[i]] = clonePlain(value[keys[i]]);
   return out;
 }
 
