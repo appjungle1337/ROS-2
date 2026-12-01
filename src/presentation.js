@@ -307,8 +307,11 @@ export function buildPresentationTimeline(events) {
   return Object.freeze(commands);
 }
 
+// Commands can carry undefined fields (e.g. SIMULTANEOUS_FEEDBACK payload.simultaneousGroup when the group
+// was inferred, not explicit), which the canonical form rejects. A JSON round trip drops them first, exactly
+// as JSON.stringify would, so the hash input is defined for every timeline. The timeline itself is unchanged.
 export function presentationTimelineHashInput(events) {
-  return canonicalStringify(buildPresentationTimeline(events));
+  return canonicalStringify(JSON.parse(JSON.stringify(buildPresentationTimeline(events))));
 }
 
 export class ReplayController {
