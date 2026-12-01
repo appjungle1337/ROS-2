@@ -41,10 +41,14 @@ export function orthogonalNeighbors(board, position) {
   invariant(position && Number.isInteger(position.row) && Number.isInteger(position.col),
     'orthogonalNeighbors requires an integer position.', { position });
 
-  return ORTHOGONAL_DELTAS
-    .map(({ dr, dc }) => ({ row: position.row + dr, col: position.col + dc }))
-    .filter((pos) => isInBounds(board, pos.row, pos.col))
-    .sort(comparePositions);
+  // ORTHOGONAL_DELTAS is already in (row, col) order, so the in-bounds neighbours come out sorted.
+  const out = [];
+  for (let i = 0; i < ORTHOGONAL_DELTAS.length; i += 1) {
+    const row = position.row + ORTHOGONAL_DELTAS[i].dr;
+    const col = position.col + ORTHOGONAL_DELTAS[i].dc;
+    if (isInBounds(board, row, col)) out.push({ row, col });
+  }
+  return out;
 }
 
 /**
@@ -62,9 +66,14 @@ export function getEngagementCells(state, actorId, targetId, { range = null } = 
   invariant(Number.isInteger(effectiveRange) && effectiveRange >= 0,
     'Engagement range must be a non-negative integer.', { effectiveRange });
 
+  // Only rows/cols within effectiveRange of the target can pass the distance test, so scan that box only;
+  // the cells found and their row-major order are the same as a full-board scan.
   const cells = [];
-  for (let row = 0; row < state.board.height; row += 1) {
-    for (let col = 0; col < state.board.width; col += 1) {
+  const tr = target.position.row, tc = target.position.col;
+  const rowEnd = Math.min(state.board.height, tr + effectiveRange + 1);
+  const colEnd = Math.min(state.board.width, tc + effectiveRange + 1);
+  for (let row = Math.max(0, tr - effectiveRange); row < rowEnd; row += 1) {
+    for (let col = Math.max(0, tc - effectiveRange); col < colEnd; col += 1) {
       const pos = { row, col };
       if (manhattanDistance(pos, target.position) > effectiveRange) continue;
       if (!isCellOpen(state, row, col, { ignoreUnitId: actorId })) continue;
@@ -86,17 +95,25 @@ function buildDistanceToGoals(state, actorId, goals) {
     queue.push(goal);
   }
 
+  // Same BFS as before (neighbours in ORTHOGONAL_DELTAS order, same keys and distances), with the
+  // neighbour list, bounds check and open-cell test inlined. Every cell reached is an in-bounds integer
+  // cell, so the checks cellKey/isCellOpen made can never fail here.
+  const { width, height, occupancy } = state.board;
   let head = 0;
   while (head < queue.length) {
     const current = queue[head++];
-    const currentDistance = distance.get(cellKey(current.row, current.col));
+    const currentDistance = distance.get(`${current.row},${current.col}`);
 
-    for (const next of orthogonalNeighbors(state.board, current)) {
-      const key = cellKey(next.row, next.col);
+    for (let i = 0; i < ORTHOGONAL_DELTAS.length; i += 1) {
+      const row = current.row + ORTHOGONAL_DELTAS[i].dr;
+      const col = current.col + ORTHOGONAL_DELTAS[i].dc;
+      if (row < 0 || col < 0 || row >= height || col >= width) continue;
+      const key = `${row},${col}`;
       if (distance.has(key)) continue;
-      if (!isCellOpen(state, next.row, next.col, { ignoreUnitId: actorId })) continue;
+      const occupantId = occupancy[key] ?? null;
+      if (occupantId !== null && occupantId !== actorId) continue;
       distance.set(key, currentDistance + 1);
-      queue.push(next);
+      queue.push({ row, col });
     }
   }
 
